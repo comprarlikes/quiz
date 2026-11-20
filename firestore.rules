@@ -1,0 +1,310 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(key) {
+      return key is string && key.size() == 10 && key.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidAvatarId(val) {
+      return val is string && val in ['amber', 'cobalt', 'emerald', 'crimson', 'violet', 'slate', 'teal', 'gold'];
+    }
+
+    function isValidLanguage(val) {
+      return val is string && val in ['es', 'en', 'fr', 'de', 'pt'];
+    }
+
+    function isValidCountryCode(val) {
+      return val is string && val.size() == 2 && val.matches('^[A-Z]{2}$');
+    }
+
+    function isValidOptionalPhotoUrl(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() >= 1 && data[field].size() <= 512 && data[field].matches('^https://.*$'));
+    }
+
+    function isValidTopicCount(tp, k) {
+      return !(k in tp) || (tp[k] is int && tp[k] >= 0 && tp[k] <= 1000000);
+    }
+
+    function isValidTopicPlays(tp) {
+      return tp is map &&
+        tp.size() <= 10 &&
+        tp.keys().hasOnly(['general', 'history', 'sports', 'cinema', 'music', 'animals', 'food', 'gaming', 'religion', 'random']) &&
+        isValidTopicCount(tp, 'general') &&
+        isValidTopicCount(tp, 'history') &&
+        isValidTopicCount(tp, 'sports') &&
+        isValidTopicCount(tp, 'cinema') &&
+        isValidTopicCount(tp, 'music') &&
+        isValidTopicCount(tp, 'animals') &&
+        isValidTopicCount(tp, 'food') &&
+        isValidTopicCount(tp, 'gaming') &&
+        isValidTopicCount(tp, 'religion') &&
+        isValidTopicCount(tp, 'random');
+    }
+
+    function isValidStats(stats) {
+      return stats is map &&
+        stats.keys().hasAll(['totalPoints', 'gamesPlayed', 'correctAnswers', 'questionsAnswered', 'bestStreak', 'topicPlays']) &&
+        stats.keys().hasOnly(['totalPoints', 'gamesPlayed', 'correctAnswers', 'questionsAnswered', 'bestStreak', 'topicPlays']) &&
+        stats.totalPoints is int && stats.totalPoints >= 0 && stats.totalPoints <= 100000000 &&
+        stats.gamesPlayed is int && stats.gamesPlayed >= 0 && stats.gamesPlayed <= 1000000 &&
+        stats.correctAnswers is int && stats.correctAnswers >= 0 && stats.correctAnswers <= 10000000 &&
+        stats.questionsAnswered is int && stats.questionsAnswered >= 0 && stats.questionsAnswered <= 10000000 &&
+        stats.correctAnswers <= stats.questionsAnswered &&
+        stats.bestStreak is int && stats.bestStreak >= 0 && stats.bestStreak <= 10000 &&
+        isValidTopicPlays(stats.topicPlays);
+    }
+
+    function isValidLifelines(lifelines) {
+      return lifelines is map &&
+        lifelines.keys().hasAll(['fifty_fifty', 'extra_time', 'double_points', 'skip_question', 'smart_hint']) &&
+        lifelines.keys().hasOnly(['fifty_fifty', 'extra_time', 'double_points', 'skip_question', 'smart_hint']) &&
+        lifelines.fifty_fifty is int && lifelines.fifty_fifty >= 0 && lifelines.fifty_fifty <= 9999 &&
+        lifelines.extra_time is int && lifelines.extra_time >= 0 && lifelines.extra_time <= 9999 &&
+        lifelines.double_points is int && lifelines.double_points >= 0 && lifelines.double_points <= 9999 &&
+        lifelines.skip_question is int && lifelines.skip_question >= 0 && lifelines.skip_question <= 9999 &&
+        lifelines.smart_hint is int && lifelines.smart_hint >= 0 && lifelines.smart_hint <= 9999;
+    }
+
+    function isValidRecentQuestionIds(ids) {
+      return ids is list &&
+        ids.size() <= 120 &&
+        (ids.size() == 0 || (ids[0] is string && ids[0].size() <= 64));
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'displayName', 'email', 'provider',
+          'avatarId', 'countryCode', 'preferredLanguage', 'profileCompleted',
+          'stats', 'lifelines', 'recentQuestionIds', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'email', 'provider',
+          'avatarId', 'photoUrl', 'googlePhotoUrl', 'countryCode',
+          'preferredLanguage', 'profileCompleted', 'stats', 'lifelines',
+          'recentQuestionIds', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.username is string && data.username.size() >= 1 && data.username.size() <= 64 &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 40 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.provider is string && data.provider == 'google' &&
+        isValidAvatarId(data.avatarId) &&
+        isValidOptionalPhotoUrl(data, 'photoUrl') &&
+        isValidOptionalPhotoUrl(data, 'googlePhotoUrl') &&
+        isValidCountryCode(data.countryCode) &&
+        isValidLanguage(data.preferredLanguage) &&
+        data.profileCompleted is bool &&
+        isValidStats(data.stats) &&
+        isValidLifelines(data.lifelines) &&
+        isValidRecentQuestionIds(data.recentQuestionIds) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'avatarId', 'countryCode',
+          'totalPoints', 'gamesPlayed', 'correctAnswers', 'isPublic', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'avatarId', 'photoUrl', 'countryCode',
+          'totalPoints', 'gamesPlayed', 'correctAnswers', 'isPublic', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 40 &&
+        isValidAvatarId(data.avatarId) &&
+        isValidOptionalPhotoUrl(data, 'photoUrl') &&
+        isValidCountryCode(data.countryCode) &&
+        data.totalPoints is int && data.totalPoints >= 0 && data.totalPoints <= 100000000 &&
+        data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 1000000 &&
+        data.correctAnswers is int && data.correctAnswers >= 0 && data.correctAnswers <= 10000000 &&
+        data.isPublic is bool && data.isPublic == true &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMissionEntry(m) {
+      return m is map &&
+        m.keys().hasAll(['id', 'templateId', 'kind', 'target', 'progress', 'reward', 'claimed']) &&
+        m.keys().hasOnly(['id', 'templateId', 'kind', 'topicId', 'maxSeconds', 'target', 'progress', 'reward', 'claimed']) &&
+        m.id is string && m.id.size() >= 1 && m.id.size() <= 80 &&
+        m.templateId is string && m.templateId.size() >= 1 && m.templateId.size() <= 64 &&
+        m.kind is string && m.kind in ['topic_correct', 'complete_games', 'streak', 'fast_answer', 'no_lifelines_win'] &&
+        (!('topicId' in m) || m.topicId == null || (m.topicId is string && m.topicId in ['general', 'history', 'sports', 'cinema', 'music', 'animals', 'food', 'gaming', 'religion'])) &&
+        (!('maxSeconds' in m) || m.maxSeconds == null || (m.maxSeconds is int && m.maxSeconds >= 1 && m.maxSeconds <= 60)) &&
+        m.target is int && m.target >= 1 && m.target <= 100 &&
+        m.progress is int && m.progress >= 0 && m.progress <= m.target &&
+        m.reward is int && m.reward >= 100 && m.reward <= 10000 &&
+        m.claimed is bool;
+    }
+
+    function isValidDailyMissionsRecord(data, userId, dateKey) {
+      return data.keys().hasAll(['uid', 'dateKey', 'missions', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'dateKey', 'missions', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.uid == userId &&
+        isValidDateKey(data.dateKey) &&
+        data.dateKey == dateKey &&
+        data.missions is list &&
+        data.missions.size() == 3 &&
+        isValidMissionEntry(data.missions[0]) &&
+        isValidMissionEntry(data.missions[1]) &&
+        isValidMissionEntry(data.missions[2]) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection 1: Private User Profiles (PII Protected) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().username == existing().username &&
+        incoming().email == existing().email &&
+        incoming().provider == existing().provider &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action 1: Onboarding / Profile customization
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'avatarId', 'photoUrl', 'googlePhotoUrl',
+            'preferredLanguage', 'countryCode', 'profileCompleted', 'updatedAt'
+          ]) ||
+          // Action 2: Quiz question answered
+          incoming().diff(existing()).affectedKeys().hasOnly(['stats', 'recentQuestionIds', 'updatedAt']) ||
+          // Action 3: Quiz round finalized
+          incoming().diff(existing()).affectedKeys().hasOnly(['stats', 'preferredLanguage', 'updatedAt']) ||
+          // Action 4: Store purchase, lifeline consumption, or mission reward
+          incoming().diff(existing()).affectedKeys().hasOnly(['stats', 'lifelines', 'updatedAt']) ||
+          // Action 5: Recent question history update
+          incoming().diff(existing()).affectedKeys().hasOnly(['recentQuestionIds', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedUser() && isOwner(userId) && isValidId(userId);
+
+      // --- Collection 2: User Daily Missions Subcollection (Master Gate Protected) ---
+      match /dailyMissions/{dateKey} {
+        allow get: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidDateKey(dateKey) &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isOwner(userId) &&
+          isValidId(userId) &&
+          existing().uid == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidDateKey(dateKey) &&
+          isValidDailyMissionsRecord(incoming(), userId, dateKey) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (exists(/databases/$(database)/documents/users/$(userId)) ||
+           existsAfter(/databases/$(database)/documents/users/$(userId)));
+
+        allow update: if isVerifiedUser() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidDateKey(dateKey) &&
+          isValidDailyMissionsRecord(incoming(), userId, dateKey) &&
+          incoming().uid == existing().uid &&
+          incoming().dateKey == existing().dateKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['missions', 'updatedAt']) &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isVerifiedUser() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidDateKey(dateKey);
+      }
+    }
+
+    // --- Collection 3: Public PII-Free Leaderboard ---
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && existing().isPublic == true;
+
+      allow create: if isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidLeaderboardProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().updatedAt == request.time &&
+        (exists(/databases/$(database)/documents/users/$(userId)) ||
+         existsAfter(/databases/$(database)/documents/users/$(userId)));
+
+      allow update: if isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidLeaderboardProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'avatarId', 'photoUrl', 'countryCode', 'isPublic', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'totalPoints', 'gamesPlayed', 'correctAnswers', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'avatarId', 'photoUrl', 'countryCode',
+            'totalPoints', 'gamesPlayed', 'correctAnswers', 'isPublic', 'updatedAt'
+          ])
+        ) &&
+        (exists(/databases/$(database)/documents/users/$(userId)) ||
+         existsAfter(/databases/$(database)/documents/users/$(userId)));
+
+      allow delete: if isVerifiedUser() && isOwner(userId) && isValidId(userId);
+    }
+  }
+}

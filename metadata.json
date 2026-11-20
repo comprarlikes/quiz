@@ -1,0 +1,6 @@
+{
+  "name": "Prisma Quiz 3D",
+  "description": "Juego tipo Quiz interactivo en 3D con temporizador sonoro, lectura por voz en español y transiciones cinematográficas de cámara con Three.js.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
